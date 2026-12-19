@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Results from './components/Results';
 
-const API_URL = 'https://research-mind-7cj4.onrender.com/api/research';
+const API_URL = `${import.meta.env.VITE_API_URL}/api/research`;
 
 const steps = [
   {
