@@ -27,8 +27,9 @@ ResearchMind follows a decoupled frontend-backend architecture, with LangGraph o
 
 ```mermaid
 flowchart TD
-    A["React Frontend"] -->|"POST /api/research"| B["FastAPI Backend"]
-    B --> C["LangGraph Workflow"]
+    A["React Frontend (fetch + ReadableStream SSE)"] -->|"POST /api/research/stream"| B["FastAPI StreamingResponse"]
+    A -.->|"POST /api/research (sync)"| B
+    B -->|"stream_mode = updates + custom"| C["LangGraph Workflow"]
 
     C --> D["Search Agent"]
     D --> E["Tavily Search API"]
@@ -43,11 +44,11 @@ flowchart TD
     J --> K{"Score >= PASS_SCORE?"}
 
     K -->|Yes| L["Final Research Report"]
-    K -->|No, revisions remain| H
+    K -->|"No, revisions remain (emit revision event)"| H
     K -->|Revision limit reached| L
 
-    L --> B
-    B --> A
+    C -->|"SSE: agent_start / agent_completed / agent_failed / revision / final"| B
+    B -->|"text/event-stream"| A
 ```
 
 ### Technology Stack
@@ -303,9 +304,30 @@ Frontend:
 
 ## 🔌 API Documentation
 
+### `POST /api/research/stream`
+
+Submits a research topic and streams real-time Server-Sent Events (`text/event-stream`) from LangGraph as each agent executes.
+
+**Request:**
+
+```json
+{
+  "topic": "Electric vehicle market trends"
+}
+```
+
+**Streamed SSE Events:**
+
+- `agent_start`: Emitted when `search`, `read`, `writer`, or `critic` begins (`Processing` or `Revising`).
+- `agent_completed`: Emitted when a node finishes with `status`, `revision_count`, `critic_score`, and `output`.
+- `retrieval_retry`: Emitted when retrieved context is insufficient and Search retries.
+- `revision`: Emitted when Critic scores below `PASS_SCORE` and routes back to Writer.
+- `agent_failed` / `error`: Emitted if an agent or the pipeline raises an error.
+- `final`: Emitted at completion with the full `result` payload (`search`, `reader`, `writer`, `critic`, `critic_score`, `revision_count`).
+
 ### `POST /api/research`
 
-Submits a research topic and executes the multi-agent research workflow.
+Submits a research topic and executes the multi-agent research workflow synchronously.
 
 **Request:**
 
@@ -348,7 +370,7 @@ The React frontend provides:
 
 ## 🚀 Future Improvements
 
-- [ ] Real-time agent execution updates using Server-Sent Events (SSE).
+- [x] Real-time agent execution updates using Server-Sent Events (SSE).
 - [ ] Live LLM token streaming during report generation.
 - [ ] Animated LangGraph revision cycle visualization.
 - [ ] Source-level factual verification.
